@@ -41,8 +41,23 @@
   .chip.on{background:var(--primary); color:#fff; border-color:var(--primary);}
   .grid.dept .chip{font-size:14px;}
   .grid.three .chip, .grid.two .chip{font-size:14px;}
-  .grid.reason{grid-template-columns:repeat(2, 1fr);}
-  .grid.reason .chip{height:44px; font-size:14px;}
+  .grid.reason{grid-template-columns:42px repeat(3, 1fr); grid-auto-rows:46px; gap:7px;}
+  .grid.reason .chip{height:auto; font-size:13px; line-height:1.2; padding:0 4px; text-align:center; word-break:keep-all;}
+  .picker-head.mix-head{justify-content:space-between; margin-bottom:12px;}
+  .mix-cols{display:flex; gap:8px; align-items:flex-start; max-width:480px; margin:0 auto;}
+  .mix-col{flex:1; display:flex; flex-direction:column; gap:7px;}
+  .mix-col .chip{height:44px; font-size:15px;}
+  .pick-list{display:flex; flex-direction:column; gap:10px; max-width:480px; margin:0 auto;}
+  .pick-list .chip{height:56px; font-size:17px;}
+  .pick-list .chip:disabled{opacity:.3;}
+  .mix-col .chip:disabled{opacity:.3;}
+  .mix-plus{flex:0 0 auto; align-self:center; font-size:22px; font-weight:700; color:var(--primary);}
+  .mix-foot{max-width:480px; margin:16px auto 0; text-align:center;}
+  .mix-preview{font-size:15px; font-weight:600; min-height:22px; margin-bottom:10px;}
+  .mix-clear{display:block; margin:12px auto 0; font-size:13px; color:#c0392b;}
+  .mix-clear.hidden{display:none;}
+  .rcat{display:flex; align-items:center; justify-content:center; text-align:center; background:#eceaf8;
+        color:var(--primary); border-radius:8px; font-size:12px; font-weight:700; line-height:1.2; word-break:keep-all;}
   .toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(40px);
          background:#1d2433; color:#fff; padding:13px 20px; border-radius:10px; font-size:14px;
          opacity:0; transition:.3s; pointer-events:none; z-index:9;}
@@ -106,6 +121,34 @@
   </div>
 
   <!-- 이름 선택 화면 (명단이 있을 때 이름 칸을 누르면 열림) -->
+  <!-- 보기 고르기 창 (예: 타학년 넥타이를 누르면 열림) -->
+  <div class="picker hidden" id="pickBox">
+    <div class="picker-head mix-head">
+      <b id="pickTitle"></b>
+      <button class="linkbtn" id="pickClose">닫기</button>
+    </div>
+    <div class="pick-list" id="pickList"></div>
+    <button type="button" class="linkbtn mix-clear hidden" id="pickClear">선택 빼기</button>
+  </div>
+
+  <!-- 혼용 선택 창 (적발 사유의 '혼용' 버튼을 누르면 열림) -->
+  <div class="picker hidden" id="mixBox">
+    <div class="picker-head mix-head">
+      <b>혼용한 옷</b>
+      <button class="linkbtn" id="mixClose">닫기</button>
+    </div>
+    <div class="mix-cols">
+      <div class="mix-col" id="mixLeft"></div>
+      <div class="mix-plus">+</div>
+      <div class="mix-col" id="mixRight"></div>
+    </div>
+    <div class="mix-foot">
+      <div class="mix-preview" id="mixPreview"></div>
+      <button class="submit" id="mixOk" disabled>선택</button>
+      <button type="button" class="linkbtn mix-clear hidden" id="mixClear">혼용 빼기</button>
+    </div>
+  </div>
+
   <div class="picker hidden" id="picker">
     <div class="picker-head">
       <button class="linkbtn" id="pickerClose">닫기</button>
@@ -155,7 +198,7 @@
 
     <label>적발 사유</label>
     <div class="grid reason" id="reasonGrid"></div>
-    <input id="reasonEtc" class="hidden" type="text" placeholder="기타 사유를 입력하세요" autocomplete="off">
+    <div id="reasonInputs"></div>
 
     <button class="submit" id="btn">제출</button>
 
@@ -343,8 +386,30 @@ $("admBtn").addEventListener("click", ()=>{
 
 /* 학과 10개 / 학년 3개 / 반 2개 버튼 생성 */
 const DEPTS = ["화공","환경","로봇","소방","전자","사물","콘텐츠","경찰","레저","반도체"];
-const REASONS = ["넥타이 미착용","치마로고 없음","교복 미착용","동복·하복 혼용","단체티 혼용","체육복 등교","체육복 혼용","크록스·슬리퍼 등교","진한 화장","귀걸이·피어싱","가방 없음","기타"];
-const sel = { dept:null, grade:null, cls:null, reasons:[] };
+/* ===== 적발 사유 (범주별) =====
+   "범주": ["사유","사유", ...],  형식입니다. 범주 순서대로 화면에 나옵니다.
+   중괄호 { } 로 된 항목은 특별한 버튼입니다.
+     - pick  : 누르면 보기 중 하나를 고르는 창이 열립니다. pickedText의 {값}이 고른 보기로 바뀌어 버튼에 표시됩니다.
+               보기가 "○학년"이면 적발 학생 본인의 학년은 고를 수 없게 막힙니다.
+     - input : 누르면 직접 입력 칸이 열립니다. prefix가 있으면 시트에 "신발(어그부츠)"처럼 기록됩니다.
+   사유 이름을 바꾸면 시트에서 예전 기록과 다른 사유로 집계되니, 학기 중에는 바꾸지 않는 게 좋습니다. */
+const REASONS = {
+  "교복": ["넥타이 미착용",
+           {label:"타학년 넥타이", pick:["1학년","2학년","3학년"], pickedText:"{값} 넥타이"},
+           "조끼 미착용","치마로고","교복 미착용","사복 착용","체육복 등교","(동계) 하복 등교"],
+  "혼용": [],   // 이 범주는 버튼 하나로 '혼용 선택' 창이 열립니다 (옷 목록은 아래 MIX_CLOTHES)
+  "신발": ["크록스","슬리퍼","샌들",
+           {label:"기타", input:"신발 종류를 입력하세요 (예: 어그부츠)", prefix:"신발"}],
+  "기타": ["가방 없음","진한 화장","귀걸이","피어싱",
+           {label:"기타", input:"기타 사유를 입력하세요"}]
+};
+/* 혼용 선택 창의 옷 목록 (왼쪽·오른쪽에 똑같이 나옵니다) */
+const MIX_CATEGORY = "혼용";
+const MIX_CLOTHES = ["교복(하복 상의)","교복(하복 하의)","교복(동복 상의)","교복(동복 하의)",
+                     "체육복(상의)","체육복(하의)","생활복","학과티","후드티","맨투맨티"];
+/* ========================== */
+const sel = { dept:null, grade:null, cls:null, mix:null };
+const reasonItems = [];   // 화면 순서대로 모든 사유 버튼 (혼용 자리는 {mix:true})
 
 function buildGrid(boxId, items, key, defaultIdx){
   const box = $(boxId);
@@ -374,36 +439,173 @@ buildGrid("clsGrid", [
   {label:"2반", value:"2"}
 ], "cls");
 
-/* 적발 사유 버튼 (중복 선택 가능, 기타 선택 시 직접입력 칸 표시) */
+/* 적발 사유 버튼 만들기 (여러 개 선택 가능) */
 (function buildReasons(){
   const box = $("reasonGrid");
-  REASONS.forEach(label=>{
-    const b = document.createElement("button");
-    b.className = "chip";
-    b.textContent = label;
-    b.addEventListener("click", ()=>{
-      const i = sel.reasons.indexOf(label);
-      if(i === -1){ sel.reasons.push(label); b.classList.add("on"); }
-      else { sel.reasons.splice(i, 1); b.classList.remove("on"); }
-      const etcOn = sel.reasons.includes("기타");
-      $("reasonEtc").classList.toggle("hidden", !etcOn);
-      if(etcOn) $("reasonEtc").focus();
+  const COLS = 3;   // 한 줄에 들어가는 사유 버튼 수
+  let row = 1;
+  const addLabel = (cat, lines)=>{
+    const lab = document.createElement("div");
+    lab.className = "rcat";
+    lab.textContent = cat;
+    lab.style.gridColumn = "1";
+    lab.style.gridRow = `${row} / span ${lines}`;
+    box.appendChild(lab);
+  };
+  Object.entries(REASONS).forEach(([cat, arr])=>{
+    if(cat === MIX_CATEGORY){
+      // 혼용: 왼쪽 범주 이름 + 오른쪽 넓은 버튼 하나 (누르면 혼용 선택 창)
+      addLabel(cat, 1);
+      const mb = document.createElement("button");
+      mb.type = "button";
+      mb.id = "mixBtn";
+      mb.className = "chip";
+      mb.style.gridRow = String(row);
+      mb.style.gridColumn = `2 / span ${COLS}`;
+      mb.textContent = "혼용한 옷 고르기";
+      mb.addEventListener("click", openMix);
+      box.appendChild(mb);
+      reasonItems.push({mix:true});
+      row += 1;
+      return;
+    }
+    if(!arr.length) return;
+    const lines = Math.ceil(arr.length / COLS);
+    addLabel(cat, lines);
+    arr.forEach((raw, i)=>{
+      const it = (typeof raw === "string") ? {label:raw} : Object.assign({}, raw);
+      it.on = false; it.value = null;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.style.gridRow = String(row + Math.floor(i / COLS));
+      b.style.gridColumn = String(2 + (i % COLS));
+      b.textContent = it.label;
+      it.chip = b;
+      if(it.input){
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "hidden";
+        inp.placeholder = it.input;
+        inp.autocomplete = "off";
+        $("reasonInputs").appendChild(inp);
+        it.box = inp;
+      }
+      b.addEventListener("click", ()=>{
+        if(it.pick){ openPick(it); return; }
+        setItem(it, !it.on);
+        if(it.box && it.on) it.box.focus();
+      });
+      reasonItems.push(it);
+      box.appendChild(b);
     });
-    box.appendChild(b);
+    row += lines;
   });
 })();
+
+// 사유 버튼 하나를 켜거나 끔 (pick은 고른 값과 함께)
+function setItem(it, on, value){
+  it.on = on;
+  it.value = on ? (value ?? null) : null;
+  it.chip.classList.toggle("on", on);
+  if(it.pick) it.chip.textContent = (on && it.pickedText) ? it.pickedText.replace("{값}", it.value) : it.label;
+  if(it.box){
+    it.box.classList.toggle("hidden", !on);
+    if(!on) it.box.value = "";
+  }
+}
+
+/* ===== 보기 고르기 창 (예: 타학년 넥타이 → 1·2·3학년) ===== */
+let pickItem = null;
+function openPick(it){
+  pickItem = it;
+  $("pickTitle").textContent = it.label;
+  const list = $("pickList");
+  list.innerHTML = "";
+  it.pick.forEach(v=>{
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (it.value === v ? " on" : "");
+    b.textContent = v;
+    b.disabled = (sel.grade && v === `${sel.grade}학년`);   // 본인 학년 넥타이는 위반이 아님
+    b.addEventListener("click", ()=>{ setItem(it, true, v); closePick(); });
+    list.appendChild(b);
+  });
+  $("pickClear").classList.toggle("hidden", !it.on);
+  $("pickBox").classList.remove("hidden");
+}
+function closePick(){ $("pickBox").classList.add("hidden"); pickItem = null; }
+$("pickClose").addEventListener("click", closePick);
+$("pickClear").addEventListener("click", ()=>{ if(pickItem) setItem(pickItem, false); closePick(); });
 
 // 날짜 표시
 const now = new Date();
 $("dateLabel").textContent =
   `${now.getMonth()+1}월 ${now.getDate()}일 선도활동`;
 
-// 사유: 선택된 항목들을 쉼표로 결합. 기타는 직접입력 값으로 치환
-function getReason(){
-  const etc = $("reasonEtc").value.trim();
-  const list = sel.reasons.map(r => r === "기타" ? etc : r).filter(Boolean);
-  return list.join(", ");
+// 사유: 선택된 항목을 화면 순서대로 쉼표로 결합
+function reasonText(it){
+  if(it.mix) return sel.mix ? mixText(sel.mix) : "";
+  if(!it.on) return "";
+  if(it.pick) return `${it.label}(${it.value})`;
+  if(it.box){
+    const v = it.box.value.trim();
+    if(!v) return "";
+    return it.prefix ? `${it.prefix}(${v})` : v;
+  }
+  return it.label;
 }
+function getReason(){
+  return reasonItems.map(reasonText).filter(Boolean).join(", ");
+}
+/* ===== 혼용 선택 창 ===== */
+const mixText = m => `${m[0]} + ${m[1]} 혼용`;
+let mixDraft = [null, null];   // 창에서 고르는 중인 [왼쪽, 오른쪽]
+(function buildMix(){
+  ["mixLeft","mixRight"].forEach((id, side)=>{
+    MIX_CLOTHES.forEach(c=>{
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = c;
+      b.dataset.v = c;
+      b.addEventListener("click", ()=>{
+        mixDraft[side] = (mixDraft[side] === c) ? null : c;
+        drawMix();
+      });
+      $(id).appendChild(b);
+    });
+  });
+})();
+function drawMix(){
+  ["mixLeft","mixRight"].forEach((id, side)=>{
+    $(id).querySelectorAll(".chip").forEach(b=>{
+      b.classList.toggle("on", mixDraft[side] === b.dataset.v);
+      b.disabled = (mixDraft[1 - side] === b.dataset.v);   // 같은 옷끼리는 고를 수 없음
+    });
+  });
+  const ok = mixDraft[0] && mixDraft[1];
+  $("mixPreview").textContent = ok ? mixText(mixDraft) : "왼쪽과 오른쪽에서 하나씩 고르세요";
+  $("mixOk").disabled = !ok;
+  $("mixClear").classList.toggle("hidden", !sel.mix);
+}
+function openMix(){
+  mixDraft = sel.mix ? sel.mix.slice() : [null, null];
+  drawMix();
+  $("mixBox").classList.remove("hidden");
+}
+function setMix(m){
+  sel.mix = m;
+  const mb = $("mixBtn");
+  if(mb){
+    mb.textContent = m ? `${m[0]} + ${m[1]}` : "혼용한 옷 고르기";
+    mb.classList.toggle("on", !!m);
+  }
+  $("mixBox").classList.add("hidden");
+}
+$("mixOk").addEventListener("click", ()=> setMix(mixDraft.slice()));
+$("mixClear").addEventListener("click", ()=> setMix(null));
+$("mixClose").addEventListener("click", ()=> $("mixBox").classList.add("hidden"));
 
 function toast(msg, ok){
   const t = $("toast");
@@ -422,8 +624,9 @@ $("btn").addEventListener("click", async ()=>{
   if(!sel.grade){ toast("학년을 선택하세요"); return; }
   if(!sel.cls){ toast("반을 선택하세요"); return; }
   if(!name){ toast("학생 이름을 적어주세요"); $("name").focus(); return; }
-  if(sel.reasons.length === 0){ toast("적발 사유를 선택하세요"); return; }
-  if(!reason){ toast("기타 사유를 입력하세요"); $("reasonEtc").focus(); return; }
+  if(!reasonItems.some(it => it.on) && !sel.mix){ toast("적발 사유를 선택하세요"); return; }
+  const emptyInput = reasonItems.find(it => it.on && it.box && !it.box.value.trim());
+  if(emptyInput){ toast("직접 입력 칸을 채워주세요"); emptyInput.box.focus(); return; }
 
   const data = {
     reporter,
@@ -445,10 +648,8 @@ $("btn").addEventListener("click", async ()=>{
     toast("제출 완료 ✓", true);
     // 다음 입력 위해 학생 이름·사유만 초기화 (입력자/학과/학년/반 유지)
     $("name").value = "";
-    sel.reasons = [];
-    $("reasonGrid").querySelectorAll(".chip").forEach(c=>c.classList.remove("on"));
-    $("reasonEtc").value = "";
-    $("reasonEtc").classList.add("hidden");
+    reasonItems.forEach(it => { if(!it.mix) setItem(it, false); });
+    setMix(null);
     $("name").focus();
   }catch(err){
     toast("제출 실패. 인터넷을 확인하세요");
