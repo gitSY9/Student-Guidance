@@ -64,7 +64,7 @@
   .grid.reason .chip.opens.on{border-color:#ffffff; box-shadow:0 0 0 1px var(--primary);}
   .rcat{display:flex; align-items:center; justify-content:center; text-align:center; background:#eceaf8;
         color:var(--primary); border-radius:8px; font-size:12px; font-weight:700; line-height:1.2; word-break:keep-all;}
-  .toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(40px);
+  .toast{position:fixed; left:50%; top:14px; transform:translateX(-50%) translateY(-40px); white-space:nowrap;
          background:#1d2433; color:#fff; padding:13px 20px; border-radius:10px; font-size:14px;
          opacity:0; transition:.3s; pointer-events:none; z-index:9;}
   .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
@@ -80,6 +80,27 @@
                   background:#fff; color:#c0392b; font-size:12px; cursor:pointer;}
   .log .item .del.armed{background:#c0392b; border-color:#c0392b; color:#fff;}
   .count{font-size:12px; color:var(--muted); text-align:center; margin-top:14px;}
+
+  /* ===== 기록 화면: 갤럭시(크롬)에서 스크롤 없이 한 화면에 들어가도록 간격을 줄임 ===== */
+  body.rec{padding:6px 8px;}
+  #mainCard{padding:12px;}
+  #mainCard .head{margin-bottom:7px;}
+  #mainCard .head .ic{width:30px; height:30px; font-size:15px; border-radius:8px;}
+  #mainCard .head h1{font-size:15px;}
+  #mainCard .head p{font-size:11px; line-height:16px; margin:0; white-space:nowrap;}
+  #mainCard .head > div:nth-child(2){min-width:0;}
+  #mainCard .logopen{font-size:11px; line-height:16px; vertical-align:top; margin-left:6px; color:var(--primary); font-weight:600;}
+  #mainCard label{display:none;}
+  #mainCard .row{gap:8px;}
+  #mainCard .grid{gap:6px; margin-bottom:8px;}
+  #mainCard .grid.dept .chip, #mainCard .grid.three .chip, #mainCard .grid.two .chip{height:38px; font-size:13px;}
+  #mainCard .grid.three .chip:not(.on), #mainCard .grid.two .chip:not(.on){background:#eceef1; border-color:#dcdfe4;}
+  #mainCard input{height:40px; margin-bottom:8px; font-size:15px;}
+  #mainCard .grid.reason{grid-auto-rows:36px; gap:5px;}
+  #mainCard .grid.reason .chip{font-size:12.5px;}
+  #mainCard .rcat{font-size:11.5px;}
+  #mainCard button.submit{height:46px;}
+  .logsheet{max-width:480px; margin:0 auto;}
   .userbar{margin-left:auto; text-align:right; font-size:13px; line-height:1.4;}
   .userbar b{display:block;}
   .linkbtn{border:none; background:none; padding:0; color:var(--muted); font-size:12px;
@@ -177,7 +198,7 @@
       <div class="ic">✓</div>
       <div>
         <h1>아침선도 적발 기록</h1>
-        <p id="dateLabel">학생회 선도활동</p>
+        <p><span id="dateLabel">학생회 선도활동</span> · <span id="count">제출 0건</span><button type="button" class="linkbtn logopen hidden" id="logOpen">내역 보기</button></p>
       </div>
       <div class="userbar">
         <b id="userName"></b>
@@ -200,20 +221,22 @@
     </div>
 
     <label>학생 이름</label>
-    <input id="name" type="text" placeholder="예: 홍길동" autocomplete="off">
+    <input id="name" type="text" placeholder="학생 이름" autocomplete="off">
 
     <label>적발 사유</label>
     <div class="grid reason" id="reasonGrid"></div>
     <div id="reasonInputs"></div>
 
     <button class="submit" id="btn">제출</button>
+  </div>
 
-    <div class="count" id="count">오늘 제출 0건</div>
-
-    <div class="log" id="logBox" style="display:none;">
-      <h2>방금 제출한 내역</h2>
-      <div id="logList"></div>
+  <!-- 제출한 내역 창 (맨 위 '내역 보기'를 누르면 열림) -->
+  <div class="picker hidden" id="logBox">
+    <div class="picker-head mix-head">
+      <b>방금 제출한 내역</b>
+      <button class="linkbtn" id="logClose">닫기</button>
     </div>
+    <div class="log logsheet"><div id="logList"></div></div>
   </div>
 </div>
 
@@ -312,6 +335,8 @@ function showMain(name){
   $("loginCard").classList.add("hidden");
   $("adminCard").classList.add("hidden");
   $("mainCard").classList.remove("hidden");
+  document.body.classList.add("rec");
+  window.scrollTo(0, 0);
 }
 function doLogin(){
   const name = $("loginName").value.trim();
@@ -373,6 +398,7 @@ $("loginPw").addEventListener("keydown", e=>{ if(e.key === "Enter") doLogin(); }
 $("logoutBtn").addEventListener("click", ()=>{
   saveLogin(null);
   currentUser = null;
+  document.body.classList.remove("rec");
   $("mainCard").classList.add("hidden");
   $("brand").classList.remove("hidden");
   $("loginCard").classList.remove("hidden");
@@ -564,7 +590,17 @@ $("pickClear").addEventListener("click", ()=>{ if(pickItem) setItem(pickItem, fa
 // 날짜 표시
 const now = new Date();
 $("dateLabel").textContent =
-  `${now.getMonth()+1}월 ${now.getDate()}일 선도활동`;
+  `${now.getMonth()+1}월 ${now.getDate()}일`;
+
+// 맨 위 '오늘 제출 ○건'과 '내역 보기' 갱신
+function updateCount(){
+  $("count").textContent = `제출 ${todayCount}건`;
+  const has = $("logList").children.length > 0;
+  $("logOpen").classList.toggle("hidden", !has);
+  if(!has) $("logBox").classList.add("hidden");
+}
+$("logOpen").addEventListener("click", ()=> $("logBox").classList.remove("hidden"));
+$("logClose").addEventListener("click", ()=> $("logBox").classList.add("hidden"));
 
 // 사유: 선택된 항목을 화면 순서대로 쉼표로 결합
 function reasonText(it){
@@ -675,8 +711,8 @@ $("btn").addEventListener("click", async ()=>{
     await sendForm(data);
     // no-cors 모드는 응답을 읽을 수 없으므로 제출 성공으로 간주
     todayCount++;
-    $("count").textContent = `오늘 제출 ${todayCount}건`;
     addLog(data);
+    updateCount();
     toast("제출 완료 ✓", true);
     // 다음 입력 위해 학생 이름·사유만 초기화 (입력자/학과/학년/반 유지)
     $("name").value = "";
@@ -703,7 +739,6 @@ function sendForm(d){
 }
 
 function addLog(d){
-  $("logBox").style.display = "block";
   const el = document.createElement("div");
   el.className = "item";
   const b = document.createElement("b");
@@ -732,8 +767,7 @@ function addLog(d){
       await sendForm(Object.assign({}, d, { reason: "[삭제 요청] " + d.reason }));
       el.remove();
       todayCount = Math.max(0, todayCount - 1);
-      $("count").textContent = `오늘 제출 ${todayCount}건`;
-      if(!$("logList").children.length) $("logBox").style.display = "none";
+      updateCount();
       toast("삭제 요청을 보냈습니다", true);
     }catch(err){
       armed = false;
