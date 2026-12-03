@@ -402,6 +402,12 @@ $("loginPw").addEventListener("keydown", e=>{ if(e.key === "Enter") doLogin(); }
 $("logoutBtn").addEventListener("click", ()=>{
   saveLogin(null);
   currentUser = null;
+  // 로그아웃하면 제출 내역과 '제출 ○건'을 비움 (시트에 들어간 기록은 그대로)
+  logItems = [];
+  todayCount = 0;
+  $("logList").innerHTML = "";
+  saveLog();
+  updateCount();
   document.body.classList.remove("rec");
   $("mainCard").classList.add("hidden");
   $("brand").classList.remove("hidden");
@@ -838,3 +844,4 @@ $("logo").src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEpCAMAAAAeb
 </script>
 </body>
 </html>
+ㄴ
