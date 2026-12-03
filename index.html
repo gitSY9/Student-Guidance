@@ -41,6 +41,7 @@
   .chip.on{background:var(--primary); color:#fff; border-color:var(--primary);}
   .grid.dept .chip{font-size:14px;}
   .grid.three .chip, .grid.two .chip{font-size:14px;}
+  .grid.three .chip:disabled{opacity:.3; cursor:default;}
   .grid.reason{grid-template-columns:42px repeat(3, 1fr); grid-auto-rows:46px; gap:7px;}
   .grid.reason .chip{height:auto; font-size:13px; line-height:1.2; padding:0 4px; text-align:center; word-break:keep-all;}
   .picker-head.mix-head{justify-content:space-between; margin-bottom:12px;}
@@ -516,6 +517,15 @@ function setItem(it, on, value){
     it.box.classList.toggle("hidden", !on);
     if(!on) it.box.value = "";
   }
+  if(it.pick) lockGrades();
+}
+
+// 타학년 넥타이에서 고른 학년은 위의 '학년' 버튼에서 고를 수 없게 막음 (반대 방향도 막혀 있음)
+function lockGrades(){
+  const picked = reasonItems.filter(x => x.pick && x.on).map(x => x.value);
+  $("gradeGrid").querySelectorAll(".chip").forEach(b=>{
+    b.disabled = picked.includes(b.textContent);
+  });
 }
 
 /* ===== 보기 고르기 창 (예: 타학년 넥타이 → 1·2·3학년) ===== */
