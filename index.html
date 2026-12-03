@@ -47,6 +47,9 @@
   .picker-head.mix-head{justify-content:space-between; margin-bottom:12px;}
   .mix-cols{display:flex; gap:8px; align-items:flex-start; max-width:480px; margin:0 auto;}
   .mix-col{flex:1; display:flex; flex-direction:column; gap:7px;}
+  .mix-list{display:flex; flex-direction:column; gap:7px;}
+  .mix-side{text-align:center; font-size:14px; font-weight:700; color:var(--primary); margin-bottom:6px;}
+  .mix-gap{height:44px;}
   .mix-col .chip{height:44px; font-size:15px;}
   .pick-list{display:flex; flex-direction:column; gap:10px; max-width:480px; margin:0 auto;}
   .pick-list .chip{height:56px; font-size:17px;}
@@ -141,9 +144,9 @@
       <button class="linkbtn" id="mixClose">닫기</button>
     </div>
     <div class="mix-cols">
-      <div class="mix-col" id="mixLeft"></div>
+      <div class="mix-col"><div class="mix-side">상의</div><div class="mix-list" id="mixLeft"></div></div>
       <div class="mix-plus">+</div>
-      <div class="mix-col" id="mixRight"></div>
+      <div class="mix-col"><div class="mix-side">하의</div><div class="mix-list" id="mixRight"></div></div>
     </div>
     <div class="mix-foot">
       <div class="mix-preview" id="mixPreview"></div>
@@ -399,17 +402,24 @@ const DEPTS = ["화공","환경","로봇","소방","전자","사물","콘텐츠"
 const REASONS = {
   "교복": ["넥타이 미착용",
            {label:"타학년 넥타이", pick:["1학년","2학년","3학년"], pickedText:"{값} 넥타이"},
-           "조끼 미착용","치마로고","교복 미착용","사복 착용","체육복 등교","(동계) 하복 등교"],
-  "혼용": [],   // 이 범주는 버튼 하나로 '혼용 선택' 창이 열립니다 (옷 목록은 아래 MIX_CLOTHES)
+           "조끼 미착용","치마로고","사복 착용","체육복 등교","(동계) 하복 등교",
+           {label:"기타", input:"교복 관련 사유를 입력하세요", prefix:"교복"}],
+  "혼용": [],   // 이 범주는 버튼 하나로 '혼용 선택' 창이 열립니다 (옷 목록은 아래 MIX_LEFT, MIX_RIGHT)
   "신발": ["크록스","슬리퍼","샌들",
            {label:"기타", input:"신발 종류를 입력하세요 (예: 어그부츠)", prefix:"신발"}],
   "기타": ["가방 없음","진한 화장","귀걸이","피어싱",
            {label:"기타", input:"기타 사유를 입력하세요"}]
 };
-/* 혼용 선택 창의 옷 목록 (왼쪽·오른쪽에 똑같이 나옵니다) */
+/* 혼용 선택 창의 옷 목록: 왼쪽은 상의, 오른쪽은 하의
+   ""(빈 따옴표)는 빈칸입니다. 왼쪽·오른쪽 줄을 맞추려고 남겨둔 자리입니다. */
 const MIX_CATEGORY = "혼용";
-const MIX_CLOTHES = ["교복(하복 상의)","교복(하복 하의)","교복(동복 상의)","교복(동복 하의)",
-                     "체육복(상의)","체육복(하의)","생활복","학과티","후드티","맨투맨티"];
+const MIX_LEFT  = ["교복(하복 상의)","교복(동복 상의)","체육복(상의)","생활복","학과티",  "사복"];
+const MIX_RIGHT = ["교복(하복 하의)","교복(동복 하의)","체육복(하의)","",     "학과바지","사복"];
+/* 같이 입으면 제대로 갖춰 입은 것이라 함께 고를 수 없는 짝 (왼쪽, 오른쪽) */
+const MIX_MATCH = [["교복(하복 상의)","교복(하복 하의)"],
+                   ["교복(동복 상의)","교복(동복 하의)"],
+                   ["체육복(상의)","체육복(하의)"],
+                   ["사복","사복"]];
 /* ========================== */
 const sel = { dept:null, grade:null, cls:null, mix:null };
 const reasonItems = [];   // 화면 순서대로 모든 사유 버튼 (혼용 자리는 {mix:true})
@@ -575,8 +585,14 @@ function getReason(){
 const mixText = m => `${m[0]} + ${m[1]} 혼용`;
 let mixDraft = [null, null];   // 창에서 고르는 중인 [왼쪽, 오른쪽]
 (function buildMix(){
-  ["mixLeft","mixRight"].forEach((id, side)=>{
-    MIX_CLOTHES.forEach(c=>{
+  [["mixLeft", MIX_LEFT], ["mixRight", MIX_RIGHT]].forEach(([id, list], side)=>{
+    list.forEach(c=>{
+      if(!c){   // 빈칸: 버튼 크기만큼 자리만 차지
+        const gap = document.createElement("div");
+        gap.className = "mix-gap";
+        $(id).appendChild(gap);
+        return;
+      }
       const b = document.createElement("button");
       b.type = "button";
       b.className = "chip";
@@ -594,7 +610,10 @@ function drawMix(){
   ["mixLeft","mixRight"].forEach((id, side)=>{
     $(id).querySelectorAll(".chip").forEach(b=>{
       b.classList.toggle("on", mixDraft[side] === b.dataset.v);
-      b.disabled = (mixDraft[1 - side] === b.dataset.v);   // 같은 옷끼리는 고를 수 없음
+      // 반대쪽에서 고른 옷과 짝이 맞으면(제대로 갖춰 입은 것) 고를 수 없음
+      const other = mixDraft[1 - side];
+      const pair = side === 0 ? [b.dataset.v, other] : [other, b.dataset.v];
+      b.disabled = !!other && MIX_MATCH.some(m => m[0] === pair[0] && m[1] === pair[1]);
     });
   });
   const ok = mixDraft[0] && mixDraft[1];
